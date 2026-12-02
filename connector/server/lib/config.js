@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 
 // Settings left blank in the extension panel arrive as an unreplaced "${user_config.x}" placeholder.
 function clean(v) {

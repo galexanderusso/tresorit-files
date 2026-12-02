@@ -19,15 +19,32 @@ export const BUNDLE = path.dirname(path.dirname(SERVER));
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TESTS = path.dirname(HERE); // the tests folder itself (scratch/ and fixtures/ are in it)
 
+// The home folder of whoever runs the tests. (A helper that a suite starts finds HOME already changed, see below:
+// the real one is handed on in TEST_REAL_HOME.)
+export const REAL_HOME = process.env.TEST_REAL_HOME || os.homedir();
+process.env.TEST_REAL_HOME = REAL_HOME;
+
 // Never the real thing. On a Mac in use the real Tresorit folder and the real data folder are in the home
 // folder; a test library there, or a missing TEST_BASE, stops the run before anything is started.
 {
-  const real = [path.join(os.homedir(), 'Tresors'), path.join(os.homedir(), 'TresoritConnector'), path.join(os.homedir(), 'Library')];
+  const real = [path.join(REAL_HOME, 'Tresors'), path.join(REAL_HOME, 'TresoritConnector'), path.join(REAL_HOME, 'Library')];
   const inside = (p, dir) => (p + path.sep).startsWith(dir + path.sep);
   if (IS_MAC && !process.env.TEST_BASE) throw new Error('Set TEST_BASE to a scratch folder (for example <project>/work/base).');
-  if (BASE === os.homedir() || real.some((r) => inside(BASE, r) || inside(r, BASE))) throw new Error(`TEST_BASE must be a scratch folder, not ${BASE}`);
+  if (BASE === REAL_HOME || real.some((r) => inside(BASE, r) || inside(r, BASE))) throw new Error(`TEST_BASE must be a scratch folder, not ${BASE}`);
   if (!fs.existsSync(SERVER)) throw new Error(`SERVER not found: ${SERVER}`);
 }
+
+// A home folder of their own for every server a test starts (the tests pass process.env on, and so do the helpers
+// they start). The connector looks into the home folder by itself in three cases: to find the Tresorit folder
+// when none is given, for its data folder when none is given, and for its log when it refuses the data folder it
+// was given. On a computer where the connector is in real use each of those is the real thing: up to 1.5.0 one
+// check of test2 left two lines in the real access log of such a computer at every run. With HOME set here, all
+// three land in the scratch folder, whatever a suite sets or forgets. A test that wants another home folder
+// sets HOME itself for that start.
+export const TEST_HOME = `${BASE}/home-of-the-tests`;
+fs.mkdirSync(TEST_HOME, { recursive: true });
+process.env.HOME = TEST_HOME;
+process.env.USERPROFILE = TEST_HOME;
 
 // Every server a test starts inherits these (the tests pass process.env on).
 // - The connector's own confirmation window (1.4.7 and later) is answered by a stand-in that presses the

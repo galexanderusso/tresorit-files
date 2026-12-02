@@ -33,12 +33,38 @@ fs.rmSync(DATA, { recursive: true, force: true });
 }
 // 1b. Data folder inside Tresorit refused
 {
-  const s = await start({ TRESORIT_DATA_DIR: ROOT + '/Personal/conn' });
+  // The connector then keeps its log in the usual place, "TresoritConnector" in the home folder. On a computer
+  // where the connector is in real use that is the real data folder, and a test must write nothing there (until
+  // 1.5.1 every run of this check left two lines in the real access log of such a computer). So this start is
+  // given a home folder of its own, in the scratch folder.
+  const home = `${BASE}/mock/data2-home`; fs.rmSync(home, { recursive: true, force: true }); fs.mkdirSync(home, { recursive: true });
+  const s = await start({ TRESORIT_DATA_DIR: ROOT + '/Personal/conn', HOME: home, USERPROFILE: home });
   const r = await s.call('tresorit_list_folder', {});
   check('data folder inside Tresorit refused', r.isError && /outside Tresorit/.test(r.text), r.text);
   check('nothing created inside Tresorit', !fs.existsSync(ROOT + '/Personal/conn/logs'));
   await s.client.close();
+  const logs = (() => { try { return fs.readdirSync(`${home}/TresoritConnector/logs`).map((n) => fs.readFileSync(`${home}/TresoritConnector/logs/${n}`, 'utf8')).join(''); } catch { return ''; } })();
+  check('its log went to the home folder given to this start, and nowhere else', /START/.test(logs) && /REFUSED/.test(logs) && /data folder is set inside the Tresorit folder/.test(logs), logs.slice(0, 300) || '(no log there)');
+  fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(ROOT + '/Personal/conn', { recursive: true, force: true });
+}
+// 1c. Whatever a suite forgets to set, no copy of the connector reaches the real home folder
+{
+  // lib/env.mjs gives every server the tests start a home folder in the scratch folder. Shown here with a start
+  // that is given no data folder at all: the connector then takes "TresoritConnector" in the home folder. (Not
+  // tried when the home folder is not in the scratch folder: that start would work on a real data folder.)
+  const home = process.env.HOME || '';
+  const inScratch = home.startsWith(`${BASE}/`);
+  check('the tests give every copy of the connector a home folder in the scratch folder', inScratch, `HOME is ${home || '(not set)'}`);
+  let st = 'not tried: the home folder is not in the scratch folder';
+  if (inScratch) {
+    fs.rmSync(`${home}/TresoritConnector`, { recursive: true, force: true });
+    const s = await start({ TRESORIT_DATA_DIR: '' });
+    st = (await s.call('tresorit_connector_status', {})).text;
+    await s.client.close();
+  }
+  check('a copy started with no data folder keeps its data in that home folder', inScratch && st.includes(`Access log: ${home}/TresoritConnector/logs/`) && st.includes(`Tresorit folder: ${ROOT}`), (st.split('\n').find((l) => l.startsWith('Access log:')) || st).slice(0, 300));
+  if (inScratch) fs.rmSync(`${home}/TresoritConnector`, { recursive: true, force: true });
 }
 // 2. Blocked folders setting
 {

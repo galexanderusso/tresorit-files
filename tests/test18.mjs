@@ -724,6 +724,21 @@ console.log('V. A copy of another version that does the background reading is na
     && by(st) === 'Background reading is done by: another copy of the connector, of another version (see the line WARNING above)', `${warning(st) || '(no warning)'} | ${by(st)}`);
   old.kill(); await sleep(500);
   await s.close(); await sleep(300);
+  // A copy of 1.5.0 or later names its version. Then the other copy is most often a Claude window left open from
+  // before an update, not an older extension: the advice is to quit Claude and start it again, and to look for an
+  // older extension only if the line stays. Up to 1.5.0 the advice was, here too, to remove an older extension.
+  fs.rmSync(DATA, { recursive: true, force: true });
+  const mine = (st.match(/^Tresorit connector (\S+)/) || [])[1]; const other = mine === '1.5.0' ? '1.5.1' : '1.5.0';
+  const named = spawn(process.execPath, [`${TESTS}/scratch/oldworker150.mjs`, path.join(path.dirname(SERVER), 'lib'), DATA, '60', other], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((resolve) => { named.stdout.once('data', resolve); setTimeout(resolve, 5000); });
+  s = await start('other-version', bgOn, true);
+  await sleep(2500);
+  st = (await s.call('connector_status')).text;
+  check('beside a copy that names its version, the advice is to quit Claude and start it again, and only then to look for an older extension',
+    warning(st) === `WARNING: the background reading is done by a copy of the connector of another version (${other}), which follows its own rules: a folder set as "do not index" here can be read into the search index by it. Most often that copy belongs to a Claude window left open from before an update: quit Claude completely and start it again. If this line is still here after that, remove the older "Tresorit Files" extension in the Claude app (Settings > Extensions) and start Claude again.`
+    && by(st) === 'Background reading is done by: another copy of the connector, of another version (see the line WARNING above)', `${warning(st) || '(no warning)'} | ${by(st)}`);
+  named.kill(); await sleep(500);
+  await s.close(); await sleep(300);
   // Two copies of this version: no warning.
   fs.rmSync(DATA, { recursive: true, force: true });
   const a = await start('other-version', bgOn, true);
@@ -733,6 +748,38 @@ console.log('V. A copy of another version that does the background reading is na
   st = (await b.call('connector_status')).text;
   check('beside a copy of the same version there is no such warning', warning(st) === '' && by(st) === 'Background reading is done by: another copy of the connector (another Claude window)' && /this copy of the connector/.test(by((await a.call('connector_status')).text)), `${warning(st)} | ${by(st)}`);
   await a.close(); await b.close();
+}
+
+console.log('W. A search during the hold says why scanned PDFs wait');
+{
+  // A scanned PDF that the index knows as waiting for text recognition is named in a note of every search. Up to
+  // 1.5.0 that note said "their text is being recognised in the background, so repeat the search later" also while
+  // nothing new is read into the index: during that hold nothing is recognised, and repeating the search does not
+  // help. Now the note gives the hold as the reason and says what ends it.
+  fs.mkdirSync(T(`${W}/w`), { recursive: true }); fs.copyFileSync(`${TESTS}/scratch/ocr/scan_1bit.pdf`, T(`${W}/w/scan.pdf`));
+  const common = { TRESORIT_NO_INDEX: 'Strongbox', TRESORIT_OCR: 'true' };
+  const scans = (text) => (text.split('\n').find((l) => /scanned PDF\(s\) are not searchable yet/.test(l)) || '');
+  const USUAL = '- 1 scanned PDF(s) are not searchable yet: their text is being recognised in the background, so repeat the search later.';
+  // An earlier version leaves the scan in its index as waiting for text recognition (played with the gate off, as
+  // in part K; no background reading in this part, so the scan keeps waiting).
+  let s = await start('hold-scan', common);
+  const qa = await s.call('search_contents', { query: 'anything', path: `${W}/w` });
+  await s.close(); await sleep(300);
+  const rec = (Object.entries(catalogOf(s.DATA).entries).find(([k]) => /\/w\/scan\.pdf$/i.test(k)) || [])[1];
+  check('without a hold the note says the text is being recognised, and the index records the scan as waiting', scans(qa.text) === USUAL && Boolean(rec) && rec.st === 'scan' && rec.o === 'pending', `${qa.text.slice(0, 300)} | ${JSON.stringify(rec).slice(0, 160)}`);
+  // This version starts on that data folder with nothing confirmed: everything is on hold.
+  s = await start('hold-scan', { ...common, TRESORIT_PREFLIGHT_GATE: 'on', TRESORIT_CONFIRM_CMD: JSON.stringify([process.execPath, `${TESTS}/lib/confirm-yes.mjs`]) }, true);
+  const st = (await s.call('connector_status')).text;
+  const q = await s.call('search_contents', { query: 'anything', path: `${W}/w` });
+  check('during the hold the note gives the hold as the reason and says what ends it', /^HOLD: nothing new/m.test(st)
+    && scans(q.text) === '- 1 scanned PDF(s) are not searchable yet: their text is not being recognised for now, because nothing new is read into the search index until the list of folders that are not to be indexed has been confirmed on this Mac. tresorit_preflight asks for that at its end, and their text is recognised in the background after it.',
+    `${(st.match(/^HOLD.*$/m) || ['no HOLD line'])[0].slice(0, 60)} | ${q.text.slice(0, 500)}`);
+  // The hold ends (here as when another copy of the connector has had the yes): the usual words are back.
+  fs.writeFileSync(`${s.DATA}/index/not-indexed.confirmed.json`, JSON.stringify({ folders: ['Strongbox'], when: new Date().toISOString(), version: 'test' }));
+  await sleep(2600);
+  const q2 = await s.call('search_contents', { query: 'anything', path: `${W}/w` });
+  check('once the hold has ended, the note says what it said before', scans(q2.text) === USUAL, q2.text.slice(0, 300));
+  await s.close();
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

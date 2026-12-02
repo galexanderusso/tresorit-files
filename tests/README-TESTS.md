@@ -58,9 +58,9 @@ One group of suites by hand:
 - `test16`: the holding area that clears itself, with every edge of dates and records.
 - `test17`: files recorded as damaged after a momentary failure, the holding list, ending with a stress run of
   three minutes.
-- `test18`: the checks of version 1.5.0, one part per change (the lock that guards the saving of the index,
-  names Tresorit would not sync, the window before a folder is copied out, the safeguard for the folders that
-  are not to be indexed, and others).
+- `test18`: the checks of versions 1.5.0 and 1.5.1, one part per change (the lock that guards the saving of the
+  index, names Tresorit would not sync, the window before a folder is copied out, the safeguard for the folders
+  that are not to be indexed, and others).
 - `test9`: a last pass over the tool list and the instructions sent to Claude, and an endurance run.
 
 ## What a run needs, and what differs by computer
@@ -69,6 +69,12 @@ One group of suites by hand:
   presses the button the test asks for) and, on a Mac, `TRESORIT_HOME_DIR`, `TRESORIT_IMPORT_ROOTS` and
   `TRESORIT_PASSWORD_CMD`, so that no test looks into the real home folder or opens a real window. If you start
   the connector yourself on a Mac for a test, set them too.
+- **The home folder.** `lib/env.mjs` also gives every server a test starts a home folder of its own,
+  `<TEST_BASE>/home-of-the-tests`, so that a connector left without a setting by a test cannot find the real
+  Tresorit folder or the real data folder by itself. At the end of a run `tools/check.mjs` looks that this
+  folder holds no data folder, and that no line that only a test can write was added to the access log of a
+  connector in real use on the same computer. (That check looks in the usual place of the data folder,
+  `~/TresoritConnector`, only.)
 - **`test6`** checks nothing on a Mac: it needs a second disk and `strace`, and runs on Linux.
 - **`test15`** and `scratch/make_pool.py` need `qpdf`.
 - **`test14`, part B** (3 checks) follows an update from version 1.3.5 and needs an unpacked copy of that
@@ -136,17 +142,19 @@ fingerprint with `node tools/check.mjs record`.
 `tools/expected/node_modules.sha256` is the fingerprint of the folder as it is in the bundle, and
 `node tools/check.mjs quick` compares the folder with it.
 
-## Results on record for version 1.5.0
+## Results on record for version 1.5.1
 
-- On a Mac with Apple silicon, against the unpacked bundle: the self-check 111 of 111; the suites 722 of 722
-  (`test` 96, `test2` 22, `test5` 76, `test8` 20, `test11` 96, `test12` 67, `test13` 31, `test14` 56, `test16` 42,
-  `test17` 29, `test7` 60, `test3` 9, `test10` 26, `test9` 18, `test18` 74). `test6` checks nothing on a Mac;
+- On a Mac with Apple silicon, against the unpacked bundle: the self-check 111 of 111; the suites 729 of 729
+  (`test` 96, `test2` 25, `test5` 76, `test8` 20, `test11` 96, `test12` 67, `test13` 31, `test14` 56, `test16` 42,
+  `test17` 29, `test7` 60, `test3` 9, `test10` 26, `test9` 18, `test18` 78). `test6` checks nothing on a Mac;
   `test15` was not run there.
-- On Linux: the self-check 110 of 110; the suites 743 of 743 (the same, with `test6` 7 and `test15` 14).
-- On Linux, checks made once per release with scripts that are not all in this folder: no network connection in
+- On Linux: the self-check 110 of 110; the suites 750 of 750 (the same, with `test6` 7 and `test15` 14).
+- On Linux, checks made for this release with scripts that are not all in this folder: no network connection in
   a system-call trace; the tool list against the manifest; the self-check from a path with spaces and accents;
-  an update at the size of a real library (30,000 documents, three copies); two stress runs of 8 and 12
-  minutes (13,246 and 50,497 operations, with sudden stops, no anomaly).
+  an update from 1.5.0 at the size of a real library (30,000 documents), in which no record of the index
+  changed.
+- Made for version 1.5.0 and not repeated for 1.5.1: an update at that size with three copies of the connector;
+  two stress runs of 8 and 12 minutes (13,246 and 50,497 operations, with sudden stops, no anomaly).
 
 ## What the tests do not cover
 

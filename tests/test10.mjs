@@ -60,8 +60,13 @@ console.log('B. Time limit on a search');
 {
   // The limits start low enough for a fast computer too: on the Mac the suites were run on the whole library is searched in
   // about 300 ms, so 400 ms was never reached. The index is built once and kept for the later tries.
+  // The check needs a limit at which some documents are searched and some are left. Before a search looks at its
+  // first document it lists the files, and that counts towards the limit: below that time no document is searched,
+  // and a little above it all are. So the limits rise in steps of a tenth. (Up to 1.5.1-rc.1 the steps were 30,
+  // 60, 120, 220, 400, 700, 1100 and so on; on one computer "none yet" fell on one step and "all" on the next.)
   let r, m, left, s, used = 0, tries = 0;
-  for (const ms of [30, 60, 120, 220, 400, 700, 1100, 1600, 2400, 3600]) {
+  const limits = []; for (let ms = 30; ms <= 3600; ms = Math.ceil(ms * 1.1)) limits.push(ms);
+  for (const ms of limits) {
     if (s) await s.client.close();
     s = await start('limit', { TRESORIT_SEARCH_LIMIT_MS: String(ms) }, tries++ > 0); await s.ready();
     r = await s.call('search_contents', { query: 'needle-zebra-42' });

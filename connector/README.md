@@ -1,4 +1,4 @@
-# Tresorit Files connector for Claude, version 1.5.0
+# Tresorit Files connector for Claude, version 1.5.1
 
 Lets Claude work with the Tresorit folder that the Tresorit app keeps synced on this Mac: browse, find by name,
 search inside documents, read, write, move, copy and (with permission) delete.
@@ -60,7 +60,8 @@ Recognised text can contain errors, especially in figures: check anything import
 - A folder always goes inside the destination you name, keeping its own name. Applications, application
   libraries, key stores, hidden items, links and files with a name Tresorit does not sync (see "New in 1.5.0")
   found inside it are left out, and the reply names them.
-- A folder that holds any such left-out item can be copied in but not moved in (see "New in 1.4.5").
+- A folder that holds any such left-out item can be copied in but not moved in (see "Blocked folders, and moving a
+  folder in").
 - The copy is prepared and checked in the connector's own staging folder and put into Tresorit in one step, so
   Tresorit never receives (or syncs to other people) a half-copied or unchecked file, even if Claude is closed
   or the Mac is switched off in the middle.
@@ -100,9 +101,9 @@ Recognised text can contain errors, especially in figures: check anything import
 - `logs/access-YYYY-MM.log`: one line for every file opened, searched, written, moved or deleted.
 - `deleted/`: the holding area. Deleted items, previous versions of replaced files and the originals of files
   moved into Tresorit go here and can be restored. It is an ordinary folder on the Mac's own disk, outside
-  Tresorit and not synced. Batches older than 30 days are removed for good automatically (see "New in 1.4.3");
-  `tresorit_list_deleted` shows its size, and `tresorit_clear_deleted` removes batches sooner, after a preview
-  and your approval.
+  Tresorit and not synced. Batches older than 30 days are removed for good automatically (see "The holding
+  area clears itself"); `tresorit_list_deleted` shows its size, and `tresorit_clear_deleted` removes batches
+  sooner, after a preview and your approval.
 - `transfer/`: files copied out of Tresorit for processing, or waiting to be brought in.
 - `staging/`: where copies are prepared before being put in place. Normally empty; cleared at start.
 - `change.lock`: present only while a change is being made; it makes the other copies of the connector wait.
@@ -113,16 +114,17 @@ Recognised text can contain errors, especially in figures: check anything import
 
 - Every path is checked to be inside the Tresorit folder; links pointing outside are refused.
 - A blocked folder is protected also when the folder above it is named: a copy of that folder is made without
-  the blocked folder, and moving, renaming, deleting or replacing it is refused (see "New in 1.4.5").
+  the blocked folder, and moving, renaming, deleting or replacing it is refused (see "Blocked folders, and moving
+  a folder in").
 - A blocked folder is protected under every spelling of its name that the Mac treats as the same name (see
-  "New in 1.4.6").
+  "Names that the Mac treats as one").
 - Tresors themselves (the top-level folders) cannot be deleted, moved, renamed or created.
 - Nothing is overwritten unless asked, and the previous version is then kept in the holding area.
 - A copy, move or save that fails part-way is undone: no half-finished result is left behind.
 - Replacing or editing a file is all-or-nothing: the new version is prepared in the staging folder, written
   through to the disk itself, and swapped in with one step. If Claude is closed or the Mac loses power at that
   instant, the file is either the old version or the new one, complete; it is never missing and never cut
-  short. (The writing through to the disk was added in 1.4.8; see there for what it covers.)
+  short. (See "Writing through to the disk" for what this covers.)
 - Changes are made strictly one at a time, even when several are requested at once, so two changes aimed at
   the same place can never overwrite each other unnoticed. Reading and searching are not held up by this.
 - The Claude app runs several copies of the connector at once (one per window or session). The copies wait
@@ -142,22 +144,28 @@ Recognised text can contain errors, especially in figures: check anything import
 - Deleting takes two steps (preview, then confirmation with a one-time code) and never erases anything:
   items move to the holding area. Before anything is deleted you are also asked outside the conversation: in
   a confirmation box of the Claude app where it shows one, otherwise in a window that the connector opens on
-  this Mac (see "New in 1.4.7"). Only an explicit yes counts: a box or window that is closed, left unanswered
-  or cannot be shown means nothing is deleted.
+  this Mac (see "The window before deleting"). Only an explicit yes counts: a box or window that is closed,
+  left unanswered or cannot be shown means nothing is deleted.
 - If Claude is closed while changes are under way or waiting their turn, they are completed before the
   connector stops.
 - A change that the app withdraws while it is still waiting its turn (for example because it gave up waiting)
   is not carried out later behind your back; the access log records it as withdrawn.
 - File names containing line breaks or other control characters are shown in escaped form.
 
-## New in 1.4
+## In more detail
+
+What follows was added or repaired before version 1.5.0, the first that was published. It is kept here because
+it says exactly what the connector does in each case, and what it did before a fault was closed.
+
+### Reading by content, passwords, the transfer folder, identical files
 
 - Files are read by their content, not by the ending of their name. A picture saved as .pdf goes through text
   recognition; a PDF saved as .docx, a web page or Safari web archive saved as .pdf, and Office files under the
   wrong ending are read as what they are. The file's note says so ("PNG image saved as .pdf"). Nothing is renamed.
 - Unreadable files are counted by reason in the status report (password-protected, damaged, empty, content of a
   kind that cannot be read, too large), and `tresorit_list_unreadable` lists them with path, size, date and reason.
-  It also lists the files whose ending does not match their content.
+  It also lists the files whose ending does not match their content, and where it shortens a long list it says
+  what the "and N more" are.
 - Password-protected PDFs can be opened. The password is typed into a box on the Mac, never into the chat. It is
   used for that one call and is written nowhere: not in the access log, not in the index, not in any file.
   - `tresorit_read_file` with `ask_password`: one read; the text is not kept.
@@ -178,11 +186,10 @@ Recognised text can contain errors, especially in figures: check anything import
 - The status report also shows the size of the holding area and the age of its oldest batch, the power source,
   and which copy does the background reading.
 - A file saved or brought in through the connector is put into the search index straight away.
-- After the update, only the files that the previous version could not read are read again, not the library.
+- After an update of the connector the library is not read again: only the files that the earlier version could
+  not read are tried again.
 
-## New in 1.4.3
-
-(1.4.1 and 1.4.2 were built but replaced before anyone installed them.)
+### The holding area clears itself
 
 - The holding area clears itself. Batches older than 30 days are removed for good, without anyone asking. The
   number of days is a setting ("Clear the holding area after (days)"); 0 switches this off, and then nothing
@@ -207,12 +214,11 @@ Recognised text can contain errors, especially in figures: check anything import
     and the status report shows the last one.
   - It does not happen before the self-check has passed on that Mac. Each Mac clears its own holding area.
   - Clearing sooner by hand is unchanged: `tresorit_clear_deleted`, a preview, then your yes.
-- The list of unreadable files says what the "and N more" are.
 
-## New in 1.4.4
+### Files that are missing or busy when opened, and pictures saved as documents
 
-Found by a hard test of 1.4.3 (a long random run with three copies of the connector and sudden stops, and a test
-on the Mac). Nothing in it concerns the safety of files: no file was lost, changed or exposed.
+Found by a hard test (a long random run with three copies of the connector and sudden stops, and a test on the
+Mac). Nothing in it concerns the safety of files: no file was lost, changed or exposed.
 
 - A file that is missing or busy at the very moment the connector opens it is no longer recorded as damaged.
   Before, a file that was deleted and restored, or moved away and back, could stay marked as unreadable and
@@ -225,9 +231,9 @@ on the Mac). Nothing in it concerns the safety of files: no file was lost, chang
 - `tresorit_list_deleted` shows the first ten items of a large batch and says how many more there are; one
   batch can be listed in full by its name.
 
-## New in 1.4.5
+### Blocked folders, and moving a folder in
 
-Two faults found by a review of 1.4.4. Both are closed, and the self-check now tests for them (98 checks, up from 86).
+Two faults found by a review of the program. Both are closed, and the self-check tests for them.
 
 - Blocked folders could be reached through the folder above them. Naming a blocked folder was refused, but
   copying, moving or exporting its parent folder took the blocked folder along, and the copy could then be read.
@@ -250,9 +256,9 @@ Two faults found by a review of 1.4.4. Both are closed, and the self-check now t
   folder (it is copied or moved itself, or the folder above it is), the reply now says that at its new place it
   will be read into the search index, and how to keep it out. Nothing is refused here.
 
-## New in 1.4.6
+### Names that the Mac treats as one
 
-One gap found when 1.4.5 was tested on the Mac. It is closed, and the self-check tests for it (three more checks).
+One gap found in a test on the Mac. It is closed, and the self-check tests for it.
 
 - A Mac's disk treats a few rare spellings as the same name: "ß" and "ss", the old long "ſ" and "s", the joined
   "ﬁ" and "fi", the two small Greek sigmas, the micro sign "µ" and the Greek "μ", and some others. The connector
@@ -269,10 +275,10 @@ One gap found when 1.4.5 was tested on the Mac. It is closed, and the self-check
 - A side effect on the safe side: a folder whose name differs from a blocked folder's only by accents or by one
   of these spellings is refused too, even where the disk would keep the two apart.
 
-## New in 1.4.7
+### The window before deleting
 
-A second check before deleting, found missing when 1.4.6 was tried in the Claude app. The self-check tests for it
-(four more checks).
+A second check before deleting, found missing when the connector was tried in the Claude app. The self-check
+tests for it.
 
 - The connector asked the Claude app to show a confirmation box before deleting. The Code tab of the app shows
   no such box, so there the only check was Claude asking in the conversation: a deletion rested on Claude
@@ -287,9 +293,9 @@ A second check before deleting, found missing when 1.4.6 was tried in the Claude
   status report says how you are asked on this computer.
 - If the window appears when you have not just agreed to a deletion in the conversation, choose "Keep".
 
-## New in 1.4.8
+### Writing through to the disk
 
-Two faults left open by the review of 1.4.4. Both are closed, and the self-check tests for them (four more checks).
+Two more faults found by that review. Both are closed, and the self-check tests for them.
 
 - The power-cut promise was not kept by the code. The safety rules said that a replaced or edited file is the
   complete old or the complete new version even if the Mac loses power. The swap itself was one step, but the
@@ -376,6 +382,22 @@ Two new refusals:
   What already has such a name can still be replaced, moved to a proper name and deleted.
 - When a whole folder is brought in from the Mac, files inside it with such a name are left out and named in
   the reply, as hidden items already were. A folder holding one can therefore be copied in, not moved in.
+
+## New in 1.5.1
+
+A new icon and three small corrections. Nothing changes in what the connector does with files, and no document is
+read again after the update. The self-check has to pass once more, as after every update.
+
+- A new icon: a folder in white outline with a gold padlock, on a deep purple tile.
+- While the connector waits for your yes to the list of folders not to index, a search that meets scanned PDFs
+  no longer says that their text is being recognised in the background. Nothing is recognised during that wait.
+  The note now says so, and that the self-check asks for the yes at its end.
+- The warning in the status report about a copy of the connector of another version now gives the likelier
+  remedy first. From 1.5.0 on, that other copy is most often a Claude window left open from before an update:
+  quit Claude completely and start it again. Only if the warning is still there afterwards is an older extension
+  the cause.
+- This README: what was added and repaired before version 1.5.0 now stands in one section, "In more detail",
+  under headings by subject.
 
 ## Limits
 

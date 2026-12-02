@@ -19,7 +19,7 @@ trademark.
 
 ## Install
 
-1. Download `tresorit-files-1.5.0.mcpb` from the Releases page of this project. The release gives the file's
+1. Download `tresorit-files-1.5.1.mcpb` from the Releases page of this project. The release gives the file's
    SHA-256 fingerprint; on a Mac, `shasum -a 256` followed by the file shows it.
 2. Double-click the file, or in the Claude desktop app go to Settings > Extensions > Advanced settings >
    Install Extension and choose the file.
@@ -80,15 +80,22 @@ which is also the README inside the bundle.
 
 ## What was tested, and what was not
 
-Tested, for version 1.5.0:
+Tested, for version 1.5.1:
 
 - The self-check on a Mac: 111 of 111.
-- The test suites in `tests/`: 722 checks on a Mac with Apple silicon, 743 on Linux (two suites were run on
+- The test suites in `tests/`: 729 checks on a Mac with Apple silicon, 750 on Linux (two suites were run on
   Linux only), all passed.
 - On Linux, under a system-call trace: no network connection was attempted.
+- An update from version 1.5.0, on data folders that version had left, also at the size of a real library
+  (30,000 documents): the search index is kept as it is, and no document is read again.
+
+Tested for version 1.5.0, and not repeated for 1.5.1, which changes the icon, the wording of two replies and
+the README:
+
 - Long runs with several copies of the connector working at random on the same folder, with sudden stops: no
   file lost or damaged, no anomaly.
-- An update from earlier versions, on data folders those versions had left.
+- An update from versions before 1.5.0, on data folders those versions had left, as far as it is not part of
+  the suites.
 
 Not tested:
 
@@ -106,14 +113,14 @@ Not tested:
   "Pruning of the bundle"). Do not run `npm install` there.
 - `tests/`: the test suites, their helpers and three ready-made test libraries with invented names and
   documents. See [tests/README-TESTS.md](tests/README-TESTS.md).
-- `tools/`: `check.mjs`, which runs the checks, and what it needs.
+- `tools/`: `check.mjs`, which runs the checks, and what it needs; `make-icon.mjs`, which draws the icon.
 
 ## Building the bundle yourself
 
 The bundle is a plain zip of `connector/`:
 
     cd connector
-    zip -q -r -X ../tresorit-files-1.5.0.mcpb .
+    zip -q -r -X ../tresorit-files-1.5.1.mcpb .
 
 Unpacked, the result holds the same files with the same contents as the released file. (The two zip files
 themselves differ, because a zip records the time each file was packed.) `node tools/check.mjs quick` compares

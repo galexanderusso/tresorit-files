@@ -6,6 +6,7 @@
 // Option: --connector <folder>  checks another copy of the connector (used to see that each check can fail).
 // Everything runs in scratch folders under work/. The real Tresorit folder and data folder are never used.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -23,6 +24,26 @@ const EXPECT = path.join(PROJECT, 'tools', 'expected');
 const BASE = path.join(PROJECT, 'work', mode === 'full' ? 'base' : 'quick-base'); // the quick checks have a library of their own
 const childEnv = { ...process.env, TEST_BASE: BASE, SERVER: path.join(SERVER_DIR, 'index.js'), TRESORIT_PREFLIGHT_GATE: 'off', NODE_OPTIONS: '' };
 const node = (a, opts = {}) => spawnSync(process.execPath, a, { cwd: PROJECT, env: childEnv, encoding: 'utf8', maxBuffer: 1 << 27, ...opts });
+
+// The home folder of whoever runs the checks, taken before tests/lib/env.mjs gives the tests one of their own.
+const REAL_HOME = os.homedir();
+const TEST_HOME = path.join(BASE, 'home-of-the-tests');
+// The lines in the access log of a connector in real use on this computer that only a test can have written: a
+// start with no Tresorit folder found, or anything that names the scratch folder of this run. (The real connector
+// writes lines of its own during a run, so the size of the log says nothing.)
+function linesOfTests() {
+  let n = 0;
+  const dir = path.join(REAL_HOME, 'TresoritConnector', 'logs');
+  let names = []; try { names = fs.readdirSync(dir).filter((f) => /^access-.*\.log$/.test(f)); } catch { return null; } // no such folder: no connector in use here
+  for (const f of names) { try { for (const l of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) if (/\| START +\| \(Tresorit folder not found\)/.test(l) || l.includes(BASE + path.sep)) n++; } catch { /* unreadable: not counted */ } }
+  return n;
+}
+function guard(before) {
+  const after = linesOfTests();
+  say(after === before, before === null ? 'no connector is in real use in this home folder, so no test can have written into its access log' : 'no test wrote into the access log of the connector in real use on this computer', after === before ? '' : `${before} line(s) that only a test can write before the run, ${after} after it, in ${path.join(REAL_HOME, 'TresoritConnector', 'logs')}`);
+  const strays = ['TresoritConnector', 'Tresors'].filter((n) => fs.existsSync(path.join(TEST_HOME, n)));
+  say(!strays.length, 'no copy of the connector was left to find its folders by itself', strays.length ? `found in the home folder of the tests afterwards: ${strays.join(', ')} (a suite started a copy without saying where its folders are)` : '');
+}
 
 const results = [];
 const say = (ok, name, detail = '') => { results.push({ ok, name, detail }); console.log(`${ok === true ? '  ok   ' : ok === 'note' ? '  note ' : '  FAIL '}${name}${detail ? `\n         ${String(detail).split('\n').join('\n         ')}` : ''}`); };
@@ -143,6 +164,8 @@ fs.writeFileSync(lockFile, String(process.pid));
 process.on('exit', () => { try { fs.rmSync(lockFile, { force: true }); } catch { /* ignore */ } });
 
 const started = Date.now();
+const linesBefore = linesOfTests();
+fs.rmSync(TEST_HOME, { recursive: true, force: true });
 console.log(`${mode === 'full' ? 'Full' : mode === 'quick' ? 'Quick' : 'Recording the reference for the'} checks of ${path.relative(PROJECT, CONNECTOR) || CONNECTOR}`);
 const expected = JSON.parse(fs.readFileSync(path.join(EXPECT, 'suites.json'), 'utf8'));
 const restore = node([path.join(PROJECT, 'tests', 'lib', 'restore-library.mjs'), 'A']);
@@ -173,11 +196,13 @@ else {
   say(snap.status === 0 && /^RESULT: PASSED\. (\d+) of \1 checks passed/.test(line), `the self-check passes (${line.replace('RESULT: ', '').slice(0, 60) || 'no report'})`, snap.status === 0 ? '' : (snap.stderr || '').slice(0, 400));
   for (const [lib, list] of expected.groups) judge(expected, suites(lib, list));
 }
+guard(linesBefore);
 
 const failed = results.filter((r) => r.ok === false);
 const notes = results.filter((r) => r.ok === 'note');
-const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: PROJECT, encoding: 'utf8' }).stdout.trim();
-const dirty = spawnSync('git', ['status', '--porcelain'], { cwd: PROJECT, encoding: 'utf8' }).stdout.trim() !== '';
+const gitEnv = { ...process.env, HOME: REAL_HOME }; // (git reads its settings from the real home folder)
+const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: PROJECT, encoding: 'utf8', env: gitEnv }).stdout.trim();
+const dirty = spawnSync('git', ['status', '--porcelain'], { cwd: PROJECT, encoding: 'utf8', env: gitEnv }).stdout.trim() !== '';
 const verdict = `${failed.length ? 'NOT PASSED' : 'PASSED'}: ${results.filter((r) => r.ok === true).length} in order, ${failed.length} failed, ${notes.length} note(s); ${Math.round((Date.now() - started) / 1000)} s; version ${version}, after commit ${head}${dirty ? ' with changes not yet committed' : ''}`;
 console.log(verdict);
 if (mode === 'full' && OWN) {

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "tresorit-local",
   "display_name": "Tresorit Files",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Work with the Tresorit folder synced on this Mac: find, search inside documents (including scans, old Office files and Outlook messages), read, write, move, bring files in from the Mac, and delete with permission.",
   "long_description": "Connects Claude to the Tresorit folder that the Tresorit app keeps synced on this Mac. Finds files by name, searches inside PDF, Word, Excel, PowerPoint and Outlook message files (current and pre-2007 formats), reads scanned PDFs through text recognition, and can write, move and copy. It can bring a file or folder into Tresorit from elsewhere on the Mac (Downloads, Desktop, Documents, an external drive), checking every copy against the original, and copy files out to Downloads or Desktop; hidden folders, the Library, applications and password or key stores stay off limits. Deleting always needs your approval and items go to a holding area from which they can be restored. Every action is written to an access log on this Mac. The connector works on local files only: it does not use the Tresorit API, does not need your Tresorit password, and makes no network connections. Until its built-in self-check has passed on your computer, the connector can read and search but cannot change anything.",
   "author": {

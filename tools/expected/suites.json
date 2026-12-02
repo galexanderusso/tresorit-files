@@ -16,7 +16,7 @@
  ],
  "suites": {
   "test": { "checks": 96 },
-  "test2": { "checks": 22 },
+  "test2": { "checks": 25 },
   "test5": { "checks": 76 },
   "test6": { "checks": 0, "skips": 2 },
   "test8": { "checks": 20 },
@@ -30,6 +30,6 @@
   "test3": { "checks": 9 },
   "test10": { "checks": 26 },
   "test9": { "checks": 18 },
-  "test18": { "checks": 74 }
+  "test18": { "checks": 78 }
  }
 }
