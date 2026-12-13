@@ -12,7 +12,8 @@
   ["B", ["test17:2400"]],
   ["C", ["test7", "test3", "test10:1200"]],
   ["A", ["test9"]],
-  ["A", ["test18:1200"]]
+  ["A", ["test18:1200"]],
+  ["A", ["test19:900"]]
  ],
  "suites": {
   "test": { "checks": 96 },
@@ -30,6 +31,7 @@
   "test3": { "checks": 9 },
   "test10": { "checks": 26 },
   "test9": { "checks": 18 },
-  "test18": { "checks": 78 }
+  "test18": { "checks": 78 },
+  "test19": { "checks": 14 }
  }
 }

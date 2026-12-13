@@ -61,6 +61,8 @@ One group of suites by hand:
 - `test18`: the checks of versions 1.5.0 and 1.5.1, one part per change (the lock that guards the saving of the
   index, names Tresorit would not sync, the window before a folder is copied out, the safeguard for the folders
   that are not to be indexed, and others).
+- `test19`: the check of version 1.5.2: a stored text and its record in the search index always belong to the
+  same reading when two copies read a document at once, and what earlier versions left behind is mended.
 - `test9`: a last pass over the tool list and the instructions sent to Claude, and an endurance run.
 
 ## What a run needs, and what differs by computer
@@ -142,19 +144,21 @@ fingerprint with `node tools/check.mjs record`.
 `tools/expected/node_modules.sha256` is the fingerprint of the folder as it is in the bundle, and
 `node tools/check.mjs quick` compares the folder with it.
 
-## Results on record for version 1.5.1
+## Results on record for version 1.5.2
 
-- On a Mac with Apple silicon, against the unpacked bundle: the self-check 111 of 111; the suites 729 of 729
+- On a Mac with Apple silicon, against the unpacked bundle: the self-check 111 of 111; the suites 743 of 743
   (`test` 96, `test2` 25, `test5` 76, `test8` 20, `test11` 96, `test12` 67, `test13` 31, `test14` 56, `test16` 42,
-  `test17` 29, `test7` 60, `test3` 9, `test10` 26, `test9` 18, `test18` 78). `test6` checks nothing on a Mac;
-  `test15` was not run there.
-- On Linux: the self-check 110 of 110; the suites 750 of 750 (the same, with `test6` 7 and `test15` 14).
+  `test17` 29, `test7` 60, `test3` 9, `test10` 26, `test9` 18, `test18` 78, `test19` 14). `test6` checks nothing
+  on a Mac; `test15` was not run there.
+- On Linux: the self-check 110 of 110; the suites 764 of 764 (the same, with `test6` 7 and `test15` 14).
 - On Linux, checks made for this release with scripts that are not all in this folder: no network connection in
-  a system-call trace; the tool list against the manifest; the self-check from a path with spaces and accents;
-  an update from 1.5.0 at the size of a real library (30,000 documents), in which no record of the index
-  changed.
-- Made for version 1.5.0 and not repeated for 1.5.1: an update at that size with three copies of the connector;
-  two stress runs of 8 and 12 minutes (13,246 and 50,497 operations, with sudden stops, no anomaly).
+  a system-call trace; the tool list against the manifest; the self-check from a path with spaces and accents,
+  and two self-checks at the same moment; an update from 1.5.1 in three cases, also at the size of a real library
+  (30,172 documents, five stored texts damaged on purpose), in which every record was kept, the five damaged
+  texts were read again and then agreed, and nothing else was read again.
+- Made for earlier versions and not repeated for 1.5.2: an update from 1.5.0 at that size (1.5.1); an update at
+  that size with three copies of the connector, and two stress runs of 8 and 12 minutes (13,246 and 50,497
+  operations, with sudden stops, no anomaly) (1.5.0).
 
 ## What the tests do not cover
 

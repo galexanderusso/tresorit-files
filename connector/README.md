@@ -1,4 +1,4 @@
-# Tresorit Files connector for Claude, version 1.5.1
+# Tresorit Files connector for Claude, version 1.5.2
 
 Lets Claude work with the Tresorit folder that the Tresorit app keeps synced on this Mac: browse, find by name,
 search inside documents, read, write, move, copy and (with permission) delete.
@@ -398,6 +398,21 @@ read again after the update. The self-check has to pass once more, as after ever
   the cause.
 - This README: what was added and repaired before version 1.5.0 now stands in one section, "In more detail",
   under headings by subject.
+
+## New in 1.5.2
+
+One repair in the search index. The self-check has to pass once more, as after every update.
+
+- The Claude app runs several copies of the connector at once, and they share one search index. Two copies that
+  read the same document at about the same time (most often at the first sync, and most often a scan, whose
+  recognised text differs a little from one reading to the next) could leave the stored text of one reading
+  beside the record of the other, with the other's length. A copy now keeps its record only beside its own
+  text; otherwise the other reading stands, with its own record.
+- What earlier versions left behind is mended by itself after the update: once, every stored text is compared
+  with its record (only the stored texts are read for this, which takes seconds). A document whose text does not
+  match is read again. A document opened with a password is not read again, because the password is not kept:
+  its text stays as it is, and its record is made to match it. Afterwards each record also notes the size of its
+  stored text, so that later passes compare sizes only.
 
 ## Limits
 

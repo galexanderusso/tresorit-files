@@ -20,6 +20,15 @@ export class TextIndex {
     // last looked at the catalog on disk (an entry, or null for a removal), and of what the catalog looked like
     // then. Saving merges its own changes into whatever the other copies have written meanwhile; see save().
     this.changed = new Map();
+    // A stored text and its line in the catalog must belong to the same reading. Two copies can read the same
+    // document at about the same time, and each writes its text at once but its line only at the next save. So a
+    // copy notes which files it wrote (by the identity of the file on disk, kept in memory only) and, when it saves,
+    // keeps its line only if its own text is still the one on disk; otherwise the other copy's reading stands, with
+    // its own line. The same for the search form. See _applyOwnChanges().
+    this.own = new Map();
+    // Lines that this copy only added to (a search form made again from the stored text): such an addition is kept
+    // only if the line it was made on is still the one in the catalog.
+    this.amended = new Map();
     this.synced = null;
     this.cleared = false;
     this.lastRefresh = 0;
@@ -72,15 +81,31 @@ export class TextIndex {
     } catch { return null; }
   }
 
+  // Puts a file in place whole or not at all. Returns its identity on disk (which putting it in place keeps), so
+  // that it can be told later whether the file there is still this one.
   async _writeWhole(file, bytes) {
     const tmp = `${file}.${process.pid}.${this.seq = (this.seq || 0) + 1}.tmp`;
     try {
-      await fsp.writeFile(tmp, bytes);
+      const fh = await fsp.open(tmp, 'w');
+      let st;
+      try { await fh.writeFile(bytes); st = await fh.stat(); } finally { await fh.close(); }
       await fsp.rename(tmp, file);
+      return TextIndex._identity(st);
     } catch (e) {
       await fsp.unlink(tmp).catch(() => {});
       throw e;
     }
+  }
+  static _identity(st) { return `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`; }
+  // Whether the file on disk is still the one written with this identity.
+  _isStill(file, identity) {
+    try { return TextIndex._identity(fs.statSync(file)) === identity; } catch { return false; }
+  }
+  // A line without its search form and the form's version, for comparing two lines as readings.
+  static _reading(e) {
+    if (!e) return '';
+    const { f, fv, ...rest } = e;
+    return JSON.stringify(rest);
   }
 
   // Makes the search form of a document again from its stored text, when it was made under an earlier form (or is
@@ -93,11 +118,15 @@ export class TextIndex {
     let text;
     try { text = await fsp.readFile(this._file(rel), 'utf8'); } catch { return false; }
     const fold = Buffer.from(foldText(displayText(text)), 'utf8');
-    try { await fsp.unlink(this._foldFile(rel)).catch(() => {}); await this._writeWhole(this._foldFile(rel), fold); } catch { return false; }
+    let made;
+    try { await fsp.unlink(this._foldFile(rel)).catch(() => {}); made = await this._writeWhole(this._foldFile(rel), fold); } catch { return false; }
     const cur = this.map.get(key);
     if (cur !== e) return false; // the entry changed meanwhile (the document was read again): that reading stands
     const next = { ...e, f: fold.length, fv: SEARCH_FORM };
     this.map.set(key, next);
+    const mine = this.own.get(key);
+    if (mine) mine.f = made; // this copy's own reading, not yet saved: its search form is now this one
+    else if (!this.changed.has(key)) this.amended.set(key, e); // a line read from the catalog: the form is added to it only if it is still there
     this.changed.set(key, next);
     this._touch();
     return true;
@@ -118,6 +147,8 @@ export class TextIndex {
   async put(rel, stat, result, extra = {}) {
     if (this.frozen) return; // a hold is in force (see "The safeguard" in core/setup.js): nothing new is taken in
     const entry = { s: stat.size, m: stat.mtimeMs, st: result.status, c: result.text ? result.text.length : 0, n: result.note || '', ...extra };
+    const key = TextIndex.key(rel);
+    let mine = null;
     if ((result.status === 'ok' || result.status === 'scan') && result.text) {
       try {
         // The search form is removed first and written last, each file is put in place whole or not at all, and
@@ -125,10 +156,12 @@ export class TextIndex {
         // switched off, the disk is full), a search falls back to the full text instead of trusting a search
         // form that is incomplete or belongs to an older version of the text.
         await fsp.unlink(this._foldFile(rel)).catch(() => {});
-        await this._writeWhole(this._file(rel), Buffer.from(result.text, 'utf8'));
+        const bytes = Buffer.from(result.text, 'utf8');
+        mine = { t: await this._writeWhole(this._file(rel), bytes), f: null };
+        entry.b = bytes.length; // the size of the stored text on disk, so that a later look can tell it is still this text
         if (result.status === 'ok') {
           const fold = Buffer.from(foldText(displayText(result.text)), 'utf8');
-          try { await this._writeWhole(this._foldFile(rel), fold); entry.f = fold.length; entry.fv = SEARCH_FORM; } catch { /* searched from the full text instead */ }
+          try { mine.f = await this._writeWhole(this._foldFile(rel), fold); entry.f = fold.length; entry.fv = SEARCH_FORM; } catch { /* searched from the full text instead */ }
         }
       } catch { return; }
     } else {
@@ -145,13 +178,61 @@ export class TextIndex {
         fsp.unlink(this._foldFile(rel)).catch(() => {});
       }
     }
-    this.map.set(TextIndex.key(rel), entry);
-    this.changed.set(TextIndex.key(rel), entry);
+    if (mine) this.own.set(key, mine); else this.own.delete(key);
+    this.amended.delete(key);
+    this.map.set(key, entry);
+    this.changed.set(key, entry);
+    this._touch();
+  }
+
+  // A stored text and its line must agree. Up to 1.5.1, two copies that read the same document at about the same
+  // time could leave the text of one reading beside the line of the other. This reads once every stored text whose
+  // line does not yet record the size of its text on disk (b), and from then on compares that size only. A document
+  // whose text does not have the length its line records is taken out of the index, to be read again by the pass
+  // that asked; one opened with a password is never read again (the password is not kept), so its line is made to
+  // agree with its stored text instead, which is kept. No document is read here. Returns { again: [keys], corrected }.
+  async checkTexts(stop = () => false) {
+    const out = { again: [], corrected: 0 };
+    if (this.frozen || this.cleared) return out;
+    let n = 0;
+    for (const [key, e] of [...this.map]) {
+      if (stop()) break;
+      if ((e.st !== 'ok' && e.st !== 'scan') || !e.c || this.own.has(key)) continue;
+      if (++n % 50 === 0) await new Promise((r) => setTimeout(r, 5));
+      const file = this._file(key);
+      if (e.b) { try { if ((await fsp.stat(file)).size === e.b) continue; } catch { continue; } }
+      let text;
+      try { text = await fsp.readFile(file, 'utf8'); } catch { continue; } // no stored text: read when next asked for, as before
+      if (this.map.get(key) !== e) continue; // changed meanwhile: that reading stands
+      const b = Buffer.byteLength(text, 'utf8');
+      if (text.length === e.c) { if (e.b !== b) this._amend(key, e, { ...e, b }); continue; }
+      if (e.pw) {
+        const next = { ...e, c: text.length, b }; delete next.f; delete next.fv; // the search form is made again from the text
+        this._amend(key, e, next);
+        out.corrected++;
+        continue;
+      }
+      out.again.push(key);
+      if (!this.changed.has(key)) this.amended.set(key, e); // taken out only if the catalog still holds this very line
+      this.map.delete(key);
+      this.changed.set(key, null);
+      // The stored text and its search form are left on disk: they may already be a newer reading that another copy
+      // has put in place since this copy looked. The reading that follows puts a new text and form in place whole,
+      // and a text without a line is never used by a search.
+      this._touch();
+    }
+    return out;
+  }
+  _amend(key, from, next) {
+    this.map.set(key, next);
+    if (!this.changed.has(key)) this.amended.set(key, from);
+    this.changed.set(key, next);
     this._touch();
   }
 
   remove(rel) {
     if (this.map.delete(TextIndex.key(rel))) {
+      this.own.delete(TextIndex.key(rel)); this.amended.delete(TextIndex.key(rel));
       this.changed.set(TextIndex.key(rel), null);
       fsp.unlink(this._file(rel)).catch(() => {});
       fsp.unlink(this._foldFile(rel)).catch(() => {});
@@ -190,10 +271,34 @@ export class TextIndex {
   }
 
   _applyOwnChanges(base) {
-    for (const [k, v] of this.changed) {
+    for (const [k, v0] of this.changed) {
+      let v = v0;
+      const from = this.amended.get(k);
+      if (from !== undefined) {
+        // An addition to a line that has since been replaced by another reading: the other reading stands.
+        const cur = base.get(k);
+        if (cur !== v0 && TextIndex._reading(cur) !== TextIndex._reading(from)) { this.changed.delete(k); this.amended.delete(k); continue; }
+      }
       if (v === null) { base.delete(k); continue; }
       // another copy read this very version of the file while this copy's attempt failed: its text stands
       if (this._goodFor(base.get(k), v, k)) { this.changed.delete(k); continue; }
+      const mine = this.own.get(k);
+      if (mine) {
+        if (!this._isStill(this._file(k), mine.t)) {
+          // Another copy has put its own reading of this document in place since: its text stands, with its line.
+          this.changed.delete(k); this.own.delete(k);
+          if (base.get(k) === v0) base.delete(k);
+          continue;
+        }
+        if (mine.f && !this._isStill(this._foldFile(k), mine.f)) {
+          // The text is this copy's, the search form another's: the line is kept without a search form (a search
+          // reads the text instead), and the form is made again from the text (see refold()).
+          v = { ...v0 }; delete v.f; delete v.fv;
+          mine.f = null;
+          this.changed.set(k, v);
+          if (this.map.get(k) === v0) this.map.set(k, v);
+        }
+      }
       base.set(k, v);
     }
     return base;
@@ -273,15 +378,17 @@ export class TextIndex {
     try {
       // Merge: start from what is on disk now (other copies may have added to it), then apply this copy's own
       // changes. After a deliberate clearing of the index, what is on disk is not kept.
-      if (!this.cleared && this._stamp() !== this.synced) {
-        const disk = this._readDisk();
-        if (disk) this.map = this._applyOwnChanges(disk);
-      }
+      // (Without a newer catalog on disk, this copy's own changes are already in the map; applying them again only
+      // checks that its texts are still the ones on disk.)
+      const disk = !this.cleared && this._stamp() !== this.synced ? this._readDisk() : null;
+      this.map = this._applyOwnChanges(disk || this.map);
       const tmp = `${this.catalogFile}.${process.pid}.tmp`; // per process: two running copies never write the same file
       fs.writeFileSync(tmp, JSON.stringify({ v: CATALOG_VERSION, entries: Object.fromEntries(this.map) }));
       fs.renameSync(tmp, this.catalogFile);
       this.synced = this._stamp();
       this.changed.clear();
+      this.own.clear();
+      this.amended.clear();
       this.cleared = false;
       this.dirty = false;
     } catch { /* best effort: tried again at the next change */ } finally {
@@ -292,6 +399,8 @@ export class TextIndex {
   async clear() {
     this.map.clear();
     this.changed.clear();
+    this.own.clear();
+    this.amended.clear();
     this.cleared = true;
     try { await fsp.rm(this.textDir, { recursive: true, force: true }); await fsp.mkdir(this.textDir, { recursive: true }); } catch { /* ignore */ }
     this.dirty = true;

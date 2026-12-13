@@ -141,6 +141,13 @@ async function indexPass() {
   const needOcr = [];
   const wantsOcr = (e, key) => Boolean(e && (e.o === 'pending' || (e.o === 'failed' && !ocrFailedThisRun.has(key))));
   try {
+    // 0. A stored text that does not agree with its line in the index (two copies that read the same document at
+    //    about the same time could leave that, up to 1.5.1) is mended: the document is read again in this pass, or,
+    //    when it was opened with a password, its line is made to agree with the text. Only stored texts are looked at.
+    const mended = await index.checkTexts(() => closing);
+    if (mended.again.length) log('INDEX', '(background)', `${mended.again.length} document(s) whose stored text did not match the search index are read again`);
+    if (mended.corrected) log('INDEX', '(background)', `the search index record of ${mended.corrected} document(s) opened with a password was made to match its stored text`);
+
     // 1. Look at every document (names, sizes and dates only) and note which ones still have to be read.
     const todo = [];
     const knownBefore = new Set(index.map.keys()); // entries other copies add during the walk are not judged by it
